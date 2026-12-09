@@ -3076,9 +3076,17 @@ fn resolve(session: &Session<'_>, index: &FunctionIndex, subject: &Subject) -> R
             }));
         }
     };
+    // A symbol's entry points are all of them: the import slot, the thunk
+    // that jumps through it, and the function itself. An ELF `<symbol>@plt`
+    // stub answers to the bare name too, so a name that also labels a
+    // same-named function must keep the thunk's call sites.
     let mut targets: Vec<(u64, NameKind)> = names
         .iter()
-        .filter(|name| name.function.is_none() || name.function == chosen)
+        .filter(|name| {
+            name.function.is_none()
+                || name.kind == NameKind::ImportThunk
+                || name.function == chosen
+        })
         .map(|name| (name.address, name.kind))
         .collect();
     targets.sort_unstable_by_key(|(address, kind)| (*address, *kind as u8));

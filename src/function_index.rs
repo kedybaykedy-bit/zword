@@ -1977,6 +1977,33 @@ fn build_index(
         .map(|(ordinal, address)| (*address, ordinal as u32))
         .collect();
 
+    // An ELF PLT stub is named `<symbol>@plt` while the import slot it jumps
+    // through carries the bare `<symbol>`. The stub is that slot's import
+    // thunk, exactly as a PE IAT entry's thunk carries the entry's name, so
+    // register the bare name at the stub too. Name queries (`find_function`,
+    // `callers`, `xrefs`) and the `->name` constraint of
+    // `search_instructions` then resolve `memcpy` to the slot and the stub
+    // instead of the slot alone; the suffixed name stays available.
+    {
+        let mut aliases = Vec::new();
+        for name in &names {
+            if name.kind != NameKind::Function {
+                continue;
+            }
+            let Some(base) = name.name.strip_suffix("@plt") else {
+                continue;
+            };
+            aliases.push(PendingName {
+                name: base.to_owned(),
+                detail: name.detail.clone(),
+                inferred_from: None,
+                address: name.address,
+                kind: NameKind::ImportThunk,
+            });
+        }
+        names.extend(aliases);
+    }
+
     names.sort_by(|a, b| {
         (a.name.as_str(), a.address, a.kind as u8).cmp(&(b.name.as_str(), b.address, b.kind as u8))
     });
